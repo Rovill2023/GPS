@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GPS Tracker</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Exo+2:wght@300;400;600;700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+:root {
+  --bg:#060a0f; --panel:#0b1118; --card:#0f1923;
+  --border:rgba(0,255,204,0.18); --accent:#00ffcc; --accent2:#00aaff;
+  --danger:#ff4466; --text:#c8f0e8; --text2:#4a8a7a; --text3:#1e4a3a;
+  --glow:0 0 20px rgba(0,255,204,0.3);
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--text);font-family:'Exo 2',sans-serif;}
+body::before{
+  content:'';position:fixed;inset:0;pointer-events:none;z-index:0;
+  background-image:linear-gradient(rgba(0,255,204,0.025) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(0,255,204,0.025) 1px,transparent 1px);
+  background-size:44px 44px;
+}
+header{
+  position:relative;z-index:10;padding:12px 20px;
+  display:flex;align-items:center;justify-content:space-between;
+  border-bottom:1px solid var(--border);background:rgba(6,10,15,0.97);
+  backdrop-filter:blur(12px);flex-shrink:0;
+}
+.logo{display:flex;align-items:center;gap:10px;}
+.logo-icon{
+  width:34px;height:34px;border:1.5px solid var(--accent);border-radius:8px;
+  display:flex;align-items:center;justify-content:center;font-size:17px;
+  animation:glow-pulse 2.5s ease-in-out infinite;
+}
+@keyframes glow-pulse{0%,100%{box-shadow:0 0 6px rgba(0,255,204,0.3)}50%{box-shadow:0 0 18px rgba(0,255,204,0.7)}}
+.logo-name{font-family:'Share Tech Mono',monospace;font-size:16px;color:var(--accent);letter-spacing:3px;}
+.logo-sub{font-size:9px;color:var(--text2);letter-spacing:2px;margin-top:1px;}
+.status-pill{
+  display:flex;align-items:center;gap:7px;
+  background:rgba(0,255,204,0.05);border:1px solid var(--border);
+  border-radius:999px;padding:5px 14px;
+  font-family:'Share Tech Mono',monospace;font-size:11px;color:var(--text2);letter-spacing:1px;
+}
+.sdot{width:7px;height:7px;border-radius:50%;background:var(--text3);flex-shrink:0;transition:all .3s;}
+.sdot.on{background:var(--accent);box-shadow:0 0 8px var(--accent);animation:blink 1.2s infinite;}
+.sdot.err{background:var(--danger);box-shadow:0 0 8px var(--danger);}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.25}}
+.main{position:relative;z-index:1;flex:1;display:flex;overflow:hidden;}
+.sidebar{
+  width:270px;flex-shrink:0;
+  background:rgba(11,17,24,0.98);border-right:1px solid var(--border);
+  display:flex;flex-direction:column;overflow-y:auto;z-index:5;
+}
+.sidebar::-webkit-scrollbar{width:3px;}
+.sidebar::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px;}
+.sec{padding:16px 18px;border-bottom:1px solid rgba(0,255,204,0.07);}
+.sec-lbl{font-family:'Share Tech Mono',monospace;font-size:9px;letter-spacing:3px;color:var(--text2);text-transform:uppercase;margin-bottom:12px;}
+.addr-block{display:flex;flex-direction:column;gap:6px;}
+.addr-main{font-size:14px;font-weight:700;color:var(--accent);line-height:1.4;}
+.addr-main.empty{color:var(--text3);font-style:italic;font-weight:400;}
+.addr-sub{font-size:12px;font-weight:600;color:var(--text);line-height:1.4;}
+.addr-sub.empty{color:var(--text3);}
+.addr-tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px;}
+.addr-tag{
+  font-size:10px;font-weight:700;padding:3px 8px;border-radius:5px;
+  background:rgba(0,170,255,0.08);border:1px solid rgba(0,170,255,0.25);color:var(--accent2);
+}
+.coord-grid{display:flex;flex-direction:column;gap:8px;}
+.coord-row{display:flex;justify-content:space-between;align-items:center;}
+.ck{font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--text2);letter-spacing:1px;}
+.cv{font-family:'Share Tech Mono',monospace;font-size:12px;color:var(--accent);text-shadow:0 0 8px var(--accent);}
+.cv.empty{color:var(--text3);text-shadow:none;}
+.acc-bar-bg{height:3px;background:rgba(0,255,204,0.08);border-radius:2px;overflow:hidden;margin-top:8px;}
+.acc-bar-fill{height:100%;background:linear-gradient(90deg,var(--accent2),var(--accent));border-radius:2px;width:0%;transition:width .8s ease;}
+.trail-info{display:flex;flex-direction:column;gap:7px;}
+.trail-row{display:flex;justify-content:space-between;}
+.tl{font-size:11px;color:var(--text2);font-weight:600;}
+.tv{font-family:'Share Tech Mono',monospace;font-size:12px;color:var(--accent);}
+.tv.empty{color:var(--text3);}
+.btn-group{display:flex;flex-direction:column;gap:8px;}
+.btn{
+  width:100%;padding:12px;border-radius:8px;border:none;cursor:pointer;
+  font-family:'Exo 2',sans-serif;font-size:12px;font-weight:700;letter-spacing:2px;
+  text-transform:uppercase;display:flex;align-items:center;justify-content:center;gap:8px;
+  transition:all .2s;
+}
+.btn:active{transform:scale(0.97);}
+.btn-primary{background:transparent;border:1.5px solid var(--accent);color:var(--accent);}
+.btn-primary:hover{background:rgba(0,255,204,0.08);box-shadow:var(--glow);}
+.btn-primary.tracking{background:rgba(0,255,204,0.1);box-shadow:0 0 0 2px rgba(0,255,204,0.2);}
+.btn-danger{background:transparent;border:1.5px solid var(--danger);color:var(--danger);}
+.btn-danger:hover{background:rgba(255,68,102,0.08);}
+.btn.disabled{opacity:.35;pointer-events:none;}
+.spinner{width:12px;height:12px;border-radius:50%;border:2px solid rgba(0,255,204,.2);border-top-color:var(--accent);animation:spin .6s linear infinite;display:none;}
+@keyframes spin{to{transform:rotate(360deg)}}
+.log-list{display:flex;flex-direction:column;gap:4px;max-height:120px;overflow-y:auto;}
+.log-list::-webkit-scrollbar{width:2px;}
+.log-item{
+  font-family:'Share Tech Mono',monospace;font-size:10px;color:var(--text2);
+  padding:4px 6px;border-radius:4px;background:rgba(0,255,204,0.02);
+  border-left:2px solid var(--border);line-height:1.4;
+}
+.log-item.new{color:var(--accent);border-left-color:var(--accent);}
+.info-msg{font-size:12px;color:var(--text2);line-height:1.6;}
+.info-msg.ok{color:var(--accent);}
+.info-msg.err{color:#ff6688;}
+#map{flex:1;z-index:1;}
+.leaflet-container{background:#08111a;}
+.leaflet-tile-pane{filter:brightness(.65) saturate(.45) hue-rotate(185deg);}
+.leaflet-popup-content-wrapper{background:var(--panel);border:1px solid var(--border);border-radius:10px;color:var(--text);box-shadow:var(--glow);}
+.leaflet-popup-tip{background:var(--panel);}
+.leaflet-control-zoom a{background:var(--card)!important;color:var(--accent)!important;border-color:var(--border)!important;}
+.toast{
+  position:fixed;bottom:20px;left:50%;
+  transform:translateX(-50%) translateY(70px);
+  background:var(--panel);border:1px solid var(--border);border-radius:10px;
+  padding:10px 22px;font-size:12px;font-family:'Share Tech Mono',monospace;
+  letter-spacing:1px;color:var(--accent);box-shadow:var(--glow);
+  z-index:9999;transition:transform .4s cubic-bezier(.34,1.56,.64,1);white-space:nowrap;
+}
+.toast.show{transform:translateX(-50%) translateY(0);}
+@media(max-width:600px){
+  .sidebar{width:100%;border-right:none;border-bottom:1px solid var(--border);max-height:55vh;}
+  .main{flex-direction:column;}
+  #map{min-height:45vh;}
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">📡</div>
+    <div>
+      <div class="logo-name">GPS TRACKER</div>
+      <div class="logo-sub">Rastreo en tiempo real</div>
+    </div>
+  </div>
+  <div class="status-pill">
+    <div class="sdot" id="sdot"></div>
+    <span id="stext">INACTIVO</span>
+  </div>
+</header>
+
+<div class="main">
+  <div class="sidebar">
+
+    <div class="sec">
+      <div class="sec-lbl">📍 Dirección</div>
+      <div class="addr-block">
+        <div class="addr-main empty" id="addrStreet">Sin señal GPS</div>
+        <div class="addr-sub empty" id="addrDistrict">—</div>
+        <div class="addr-tags" id="addrTags"></div>
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="sec-lbl">🛰 Coordenadas</div>
+      <div class="coord-grid">
+        <div class="coord-row"><span class="ck">LAT</span><span class="cv empty" id="latVal">---.------</span></div>
+        <div class="coord-row"><span class="ck">LON</span><span class="cv empty" id="lonVal">---.------</span></div>
+        <div class="coord-row"><span class="ck">ALT</span><span class="cv empty" id="altVal">--- m</span></div>
+        <div class="coord-row"><span class="ck">PRECISIÓN</span><span class="cv empty" id="accVal">--- m</span></div>
+      </div>
+      <div class="acc-bar-bg"><div class="acc-bar-fill" id="accBar"></div></div>
+    </div>
+
+    <div class="sec">
+      <div class="sec-lbl">🗺 Rastro</div>
+      <div class="trail-info">
+        <div class="trail-row"><span class="tl">Puntos grabados</span><span class="tv empty" id="trailCount">0</span></div>
+        <div class="trail-row"><span class="tl">Distancia total</span><span class="tv empty" id="trailDist">0.00 km</span></div>
+        <div class="trail-row"><span class="tl">Última actualización</span><span class="tv empty" id="lastUpdate">--:--:--</span></div>
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="sec-lbl">⚙ Controles</div>
+      <div class="btn-group">
+        <button class="btn btn-primary" id="trackBtn" onclick="toggleTracking()">
+          <div class="spinner" id="spinner"></div>
+          <span id="btnText">▶ INICIAR RASTREO</span>
+        </button>
+        <button class="btn btn-danger disabled" id="clearBtn" onclick="clearTrail()">
+          ✕ BORRAR RASTRO
+        </button>
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="sec-lbl">📋 Historial</div>
+      <div class="log-list" id="logList">
+        <div class="log-item">Sistema listo. Presiona Iniciar Rastreo.</div>
+      </div>
+    </div>
+
+    <div class="sec">
+      <div class="info-msg" id="infoMsg">Presiona el botón para comenzar el rastreo continuo.</div>
+    </div>
+
+  </div>
+
+  <div style="position:relative;flex:1;">
+    <div id="map"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const map = L.map('map').setView([-33.4, -70.6], 6);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution:'© OpenStreetMap', maxZoom:19
+}).addTo(map);
+
+const userIcon = L.divIcon({
+  className:'',
+  html:`<div style="width:18px;height:18px;background:#00ffcc;border:3px solid #fff;border-radius:50%;
+    box-shadow:0 0 0 5px rgba(0,255,204,.2),0 0 16px rgba(0,255,204,.5);
+    animation:pm 1.6s infinite;"></div>
+    <style>@keyframes pm{0%,100%{box-shadow:0 0 0 5px rgba(0,255,204,.2),0 0 16px rgba(0,255,204,.5)}
+    50%{box-shadow:0 0 0 12px rgba(0,255,204,.04),0 0 28px rgba(0,255,204,.2)}}</style>`,
+  iconSize:[18,18],iconAnchor:[9,9]
+});
+
+let watchId=null, marker=null, circle=null, polyline=null;
+let trailCoords=[], totalDist=0, lastLL=null, geoTimer=null;
+
+function toast(msg){
+  const t=document.getElementById('toast');
+  t.textContent=msg;t.classList.add('show');
+  setTimeout(()=>t.classList.remove('show'),3000);
+}
+function addLog(msg,hi=false){
+  const now=new Date().toLocaleTimeString('es-CL');
+  const li=document.createElement('div');
+  li.className='log-item'+(hi?' new':'');
+  li.textContent=`[${now}] ${msg}`;
+  const list=document.getElementById('logList');
+  list.prepend(li);
+  if(list.children.length>25)list.lastChild.remove();
+  if(hi)setTimeout(()=>li.classList.remove('new'),2500);
+}
+function setStatus(s){
+  const dot=document.getElementById('sdot'),txt=document.getElementById('stext');
+  dot.className='sdot';
+  if(s==='on'){dot.classList.add('on');txt.textContent='RASTREANDO';}
+  else if(s==='search'){txt.textContent='BUSCANDO...';}
+  else if(s==='err'){dot.classList.add('err');txt.textContent='ERROR';}
+  else{txt.textContent='INACTIVO';}
+}
+function haversine(lat1,lon1,lat2,lon2){
+  const R=6371,dLat=(lat2-lat1)*Math.PI/180,dLon=(lon2-lon1)*Math.PI/180;
+  const a=Math.sin(dLat/2)**2+Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLon/2)**2;
+  return R*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+}
+
+async function reverseGeocode(lat,lon){
+  try{
+    const r=await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lon}&format=json&accept-language=es`);
+    const d=await r.json();
+    const a=d.address||{};
+
+    const street=[a.road||a.pedestrian||a.path||a.footway||'',a.house_number||''].filter(Boolean).join(' #')||'Calle no identificada';
+    const barrio=a.suburb||a.neighbourhood||a.quarter||'';
+    const comuna=a.city_district||a.municipality||a.town||a.city||a.county||'';
+    const region=a.state||'';
+    const pais=a.country||'';
+
+    document.getElementById('addrStreet').textContent=street;
+    document.getElementById('addrStreet').className='addr-main';
+
+    const subParts=[barrio,comuna].filter(Boolean).join(', ');
+    document.getElementById('addrDistrict').textContent=subParts||'—';
+    document.getElementById('addrDistrict').className='addr-sub';
+
+    const tagsEl=document.getElementById('addrTags');
+    tagsEl.innerHTML='';
+    [comuna,region,pais].filter(Boolean).forEach(t=>{
+      const sp=document.createElement('span');
+      sp.className='addr-tag';sp.textContent=t;tagsEl.appendChild(sp);
+    });
+
+    addLog(`📍 ${street}${comuna?' — '+comuna:''}`,true);
+  }catch(e){
+    document.getElementById('addrStreet').textContent='No se pudo obtener dirección';
+    addLog('⚠ Error al obtener dirección');
+  }
+}
+
+function onPosition(pos){
+  const{latitude:lat,longitude:lon,altitude:alt,accuracy:acc}=pos.coords;
+  const now=new Date().toLocaleTimeString('es-CL');
+
+  // Coordenadas
+  ['latVal','lonVal'].forEach(id=>document.getElementById(id).className='cv');
+  document.getElementById('latVal').textContent=lat.toFixed(6);
+  document.getElementById('lonVal').textContent=lon.toFixed(6);
+  document.getElementById('altVal').textContent=alt!=null?Math.round(alt)+' m':'N/D';
+  document.getElementById('altVal').className='cv';
+  document.getElementById('accVal').textContent=Math.round(acc)+' m';
+  document.getElementById('accVal').className='cv';
+  document.getElementById('lastUpdate').textContent=now;
+  document.getElementById('lastUpdate').className='tv';
+  document.getElementById('accBar').style.width=Math.max(0,Math.min(100,100-acc/10))+'%';
+
+  // Marcador
+  if(marker)map.removeLayer(marker);
+  if(circle)map.removeLayer(circle);
+  marker=L.marker([lat,lon],{icon:userIcon}).addTo(map)
+    .bindPopup(`<b style="color:#00ffcc">📍 Tú estás aquí</b><br>
+      <small>${lat.toFixed(6)}, ${lon.toFixed(6)}<br>Precisión: ±${Math.round(acc)} m</small>`);
+  circle=L.circle([lat,lon],{radius:acc,color:'#00ffcc',fillColor:'#00ffcc',fillOpacity:.05,weight:1,dashArray:'5 5'}).addTo(map);
+  map.panTo([lat,lon]);
+
+  // Rastro
+  trailCoords.push([lat,lon]);
+  if(lastLL)totalDist+=haversine(lastLL[0],lastLL[1],lat,lon);
+  lastLL=[lat,lon];
+  if(polyline)map.removeLayer(polyline);
+  if(trailCoords.length>1){
+    polyline=L.polyline(trailCoords,{color:'#00ffcc',weight:2,opacity:.55,dashArray:'6 5'}).addTo(map);
+  }
+  document.getElementById('trailCount').textContent=trailCoords.length;
+  document.getElementById('trailCount').className='tv';
+  document.getElementById('trailDist').textContent=totalDist.toFixed(2)+' km';
+  document.getElementById('trailDist').className='tv';
+
+  // Geocoding con debounce
+  clearTimeout(geoTimer);
+  geoTimer=setTimeout(()=>reverseGeocode(lat,lon),1800);
+
+  setStatus('on');
+  document.getElementById('spinner').style.display='none';
+  document.getElementById('infoMsg').textContent='✓ Rastreo activo — posición actualizándose.';
+  document.getElementById('infoMsg').className='info-msg ok';
+}
+
+function onError(err){
+  const msgs={1:'Permiso denegado. Permite el acceso a tu ubicación.',2:'Posición no disponible.',3:'Tiempo de espera agotado.'};
+  const msg=msgs[err.code]||'Error GPS.';
+  document.getElementById('infoMsg').textContent=msg;
+  document.getElementById('infoMsg').className='info-msg err';
+  document.getElementById('spinner').style.display='none';
+  setStatus('err');addLog('✗ '+msg);toast('⚠ '+msg);
+  stopTracking();
+}
+
+function toggleTracking(){watchId!==null?stopTracking():startTracking();}
+
+function startTracking(){
+  if(!navigator.geolocation){
+    document.getElementById('infoMsg').textContent='Tu navegador no soporta geolocalización.';
+    document.getElementById('infoMsg').className='info-msg err';
+    setStatus('err');return;
+  }
+  document.getElementById('spinner').style.display='block';
+  document.getElementById('btnText').textContent='BUSCANDO SEÑAL...';
+  document.getElementById('trackBtn').classList.add('tracking');
+  document.getElementById('clearBtn').classList.remove('disabled');
+  setStatus('search');addLog('▶ Rastreo iniciado');toast('▶ Rastreo iniciado');
+  watchId=navigator.geolocation.watchPosition(onPosition,onError,{enableHighAccuracy:true,timeout:20000,maximumAge:0});
+  document.getElementById('btnText').textContent='⏹ DETENER RASTREO';
+}
+
+function stopTracking(){
+  if(watchId!==null){navigator.geolocation.clearWatch(watchId);watchId=null;}
+  document.getElementById('spinner').style.display='none';
+  document.getElementById('btnText').textContent='▶ INICIAR RASTREO';
+  document.getElementById('trackBtn').classList.remove('tracking');
+  setStatus('off');
+  document.getElementById('infoMsg').textContent='Rastreo detenido.';
+  document.getElementById('infoMsg').className='info-msg';
+  addLog('⏹ Rastreo detenido');toast('⏹ Rastreo detenido');
+}
+
+function clearTrail(){
+  trailCoords=[];totalDist=0;lastLL=null;
+  if(polyline){map.removeLayer(polyline);polyline=null;}
+  document.getElementById('trailCount').textContent='0';
+  document.getElementById('trailCount').className='tv empty';
+  document.getElementById('trailDist').textContent='0.00 km';
+  document.getElementById('trailDist').className='tv empty';
+  addLog('✕ Rastro borrado');toast('✕ Rastro borrado');
+}
+</script>
+</body>
+</html>
